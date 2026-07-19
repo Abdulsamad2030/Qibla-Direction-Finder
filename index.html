@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Qibla Direction Finder</title>
+<style>
+  :root {
+    --bg: #0b1512;
+    --panel: #101d18;
+    --accent: #34d399;
+    --accent-soft: #34d39922;
+    --text: #eafaf2;
+    --muted: #7fa695;
+    --border: #1e3128;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 15% -10%, #12261d, var(--bg) 60%);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 28px;
+    box-shadow: 0 20px 60px -20px rgba(0,0,0,0.6);
+    text-align: center;
+  }
+  .top { margin-bottom: 18px; }
+  .top .ar { font-size: 15px; color: var(--accent); margin-bottom: 4px; }
+  .top h1 { font-size: 21px; margin: 0 0 4px; }
+  .top .subtitle { font-size: 12.5px; color: var(--muted); }
+
+  .status {
+    font-size: 12.5px;
+    color: var(--muted);
+    background: #0e1a15;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin: 16px 0;
+    line-height: 1.5;
+  }
+  .status.warn { color: var(--warn); border-color: var(--warn); }
+
+  .compass-wrap {
+    position: relative;
+    width: 260px;
+    height: 260px;
+    margin: 20px auto;
+  }
+  .compass-ring {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #0e1a15;
+    border: 1px solid var(--border);
+    position: relative;
+    transition: transform 0.2s ease-out;
+  }
+  .tick {
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    width: 1px;
+    height: 12px;
+    background: var(--border);
+    transform-origin: 50% 124px;
+  }
+  .tick.major { height: 16px; background: var(--muted); }
+  .dir-label {
+    position: absolute;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .dir-label.n { top: 12px; left: 50%; transform: translateX(-50%); color: var(--accent); }
+  .dir-label.e { right: 12px; top: 50%; transform: translateY(-50%); }
+  .dir-label.s { bottom: 12px; left: 50%; transform: translateX(-50%); }
+  .dir-label.w { left: 12px; top: 50%; transform: translateY(-50%); }
+
+  .qibla-needle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 100px;
+    background: linear-gradient(to top, transparent, var(--accent));
+    transform-origin: 50% 100%;
+    transform: translate(-50%, -100%) rotate(0deg);
+    border-radius: 4px;
+    transition: transform 0.15s ease-out;
+  }
+  .qibla-needle::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-bottom: 14px solid var(--accent);
+  }
+  .kaaba-icon {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 20px;
+  }
+  .center-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    background: var(--text);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+  }
+
+  .info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .info-box {
+    background: var(--accent-soft);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .info-box .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .info-box .value { font-size: 18px; font-weight: 700; color: var(--accent); margin-top: 2px; }
+
+  .enable-btn {
+    margin-top: 16px;
+    width: 100%;
+    padding: 11px;
+    background: var(--accent);
+    color: #06231a;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    display: none;
+  }
+
+  footer { margin-top: 18px; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div class="ar">الحمد لله</div>
+      <h1>🧭 Qibla Direction Finder</h1>
+      <div class="subtitle">Face the direction shown to align with the Kaaba</div>
+    </div>
+
+    <div class="status" id="statusBox">Requesting your location…</div>
+
+    <div class="compass-wrap">
+      <div class="compass-ring" id="ring">
+        <div class="dir-label n">N</div>
+        <div class="dir-label e">E</div>
+        <div class="dir-label s">S</div>
+        <div class="dir-label w">W</div>
+        <div class="qibla-needle" id="needle"><span class="kaaba-icon">🕋</span></div>
+        <div class="center-dot"></div>
+      </div>
+    </div>
+
+    <button class="enable-btn" id="enableCompassBtn">Enable Compass (tap to allow)</button>
+
+    <div class="info-grid">
+      <div class="info-box">
+        <div class="label">Qibla Bearing</div>
+        <div class="value" id="bearingVal">—</div>
+      </div>
+      <div class="info-box">
+        <div class="label">Distance to Kaaba</div>
+        <div class="value" id="distanceVal">—</div>
+      </div>
+    </div>
+
+    <footer id="footerNote">Waiting for location access…</footer>
+  </div>
+
+<script>
+  const KAABA_LAT = 21.4225;
+  const KAABA_LON = 39.8262;
+
+  const statusBox = document.getElementById('statusBox');
+  const ring = document.getElementById('ring');
+  const needle = document.getElementById('needle');
+  const bearingVal = document.getElementById('bearingVal');
+  const distanceVal = document.getElementById('distanceVal');
+  const footerNote = document.getElementById('footerNote');
+  const enableCompassBtn = document.getElementById('enableCompassBtn');
+
+  let qiblaBearing = null;
+  let deviceHeading = null;
+  let hasCompass = false;
+
+  function toRad(d) { return d * Math.PI / 180; }
+  function toDeg(r) { return r * 180 / Math.PI; }
+
+  function calcBearing(lat1, lon1, lat2, lon2) {
+    const φ1 = toRad(lat1), φ2 = toRad(lat2);
+    const Δλ = toRad(lon2 - lon1);
+    const y = Math.sin(Δλ) * Math.cos(φ2);
+    const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+    let θ = toDeg(Math.atan2(y, x));
+    return (θ + 360) % 360;
+  }
+
+  function calcDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const φ1 = toRad(lat1), φ2 = toRad(lat2);
+    const Δφ = toRad(lat2 - lat1);
+    const Δλ = toRad(lon2 - lon1);
+    const a = Math.sin(Δφ/2)**2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ/2)**2;
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c;
+  }
+
+  function updateNeedle() {
+    let rotation;
+    if (hasCompass && deviceHeading !== null) {
+      rotation = qiblaBearing - deviceHeading;
+      footerNote.textContent = 'Compass active — rotate your phone until the Kaaba icon points up.';
+    } else {
+      rotation = qiblaBearing;
+      footerNote.textContent = 'Static mode: this shows the Qibla bearing from true North. Enable compass for live rotation.';
+    }
+    needle.style.transform = `translate(-50%, -100%) rotate(${rotation}deg)`;
+  }
+
+  function handleOrientation(event) {
+    let heading;
+    if (event.webkitCompassHeading !== undefined) {
+      heading = event.webkitCompassHeading; // iOS
+    } else if (event.absolute && event.alpha !== null) {
+      heading = 360 - event.alpha; // Android absolute
+    } else {
+      return;
+    }
+    deviceHeading = heading;
+    hasCompass = true;
+    updateNeedle();
+  }
+
+  function initCompass() {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      enableCompassBtn.style.display = 'block';
+      enableCompassBtn.addEventListener('click', () => {
+        DeviceOrientationEvent.requestPermission().then(state => {
+          if (state === 'granted') {
+            window.addEventListener('deviceorientation', handleOrientation);
+            enableCompassBtn.style.display = 'none';
+          }
+        }).catch(() => {});
+      });
+    } else if ('ondeviceorientationabsolute' in window) {
+      window.addEventListener('deviceorientationabsolute', handleOrientation);
+    } else if ('ondeviceorientation' in window) {
+      window.addEventListener('deviceorientation', handleOrientation);
+    }
+  }
+
+  function fmtDistance(km) {
+    return km > 1000 ? `${(km/1000).toFixed(1)}k km` : `${Math.round(km)} km`;
+  }
+
+  function onLocationSuccess(pos) {
+    const { latitude, longitude } = pos.coords;
+    qiblaBearing = calcBearing(latitude, longitude, KAABA_LAT, KAABA_LON);
+    const distance = calcDistance(latitude, longitude, KAABA_LAT, KAABA_LON);
+
+    statusBox.textContent = `Location found. Qibla is ${Math.round(qiblaBearing)}° from true North.`;
+    statusBox.className = 'status';
+    bearingVal.textContent = Math.round(qiblaBearing) + '°';
+    distanceVal.textContent = fmtDistance(distance);
+
+    updateNeedle();
+    initCompass();
+  }
+
+  function onLocationError(err) {
+    statusBox.textContent = 'Location access denied or unavailable. Enable location permissions and reload to find your Qibla direction.';
+    statusBox.className = 'status warn';
+    footerNote.textContent = 'Waiting for location access…';
+  }
+
+  if ('geolocation' in navigator) {
+    navigator.geolocation.getCurrentPosition(onLocationSuccess, onLocationError, {
+      enableHighAccuracy: true,
+      timeout: 10000
+    });
+  } else {
+    statusBox.textContent = 'Geolocation is not supported on this device.';
+    statusBox.className = 'status warn';
+  }
+</script>
+</body>
+</html>
